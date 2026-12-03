@@ -153,13 +153,14 @@ export async function ingest(file: File | null, f: UploadFields): Promise<{ id: 
   const typedPlace = f.place_name?.trim() || null;
   const fallbackPlace = f.fallback_place?.trim() || null;
   let place_name: string | null;
+  let geocoded = 0;
   if (lat != null && lng != null) {
     place_name = typedPlace ?? (await placeName(lat, lng));
   } else {
     // No GPS: look up the typed place so the post still lands on the map.
     place_name = typedPlace ?? fallbackPlace;
     const hit = place_name ? await geocodePlace(place_name, await positionHint({ place: place_name, setId: f.set_id, takenAt: taken_at })) : null;
-    if (hit) ({ lat, lng } = hit);
+    if (hit) { ({ lat, lng } = hit); geocoded = 1; }
   }
   // Inside a privacy zone the map shows the zone's suburb centre instead (see zones.ts).
   const shown = lat != null && lng != null ? displayFor(lat, lng, await zoneAreas()) : null;
@@ -169,11 +170,11 @@ export async function ingest(file: File | null, f: UploadFields): Promise<{ id: 
     // One batch = one transaction: the moment and its categories land together or not at all.
     await env.DB.batch([env.DB.prepare(
       `INSERT INTO moments (id, kind, taken_at, lat, lng, display_lat, display_lng, place_name, category, caption,
-                            source, media_key, youtube_id, thumb_key, width, height, source_ref, set_id, zone_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                            source, media_key, youtube_id, thumb_key, width, height, source_ref, set_id, zone_id, geocoded)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id, kind, taken_at, lat, lng, shown?.display_lat ?? null, shown?.display_lng ?? null, place_name, category,
-      f.caption?.trim() || null, source, media_key, youtube_id, thumb_key, width, height, f.source_ref ?? null, f.set_id ?? null, shown?.zone_id ?? null,
+      f.caption?.trim() || null, source, media_key, youtube_id, thumb_key, width, height, f.source_ref ?? null, f.set_id ?? null, shown?.zone_id ?? null, geocoded,
     ), ...categories.map((c) => env.DB.prepare('INSERT INTO moment_categories (moment_id, category) VALUES (?, ?)').bind(id, c))]);
   } catch (e) {
     await Promise.all(puts.map(([key]) => env.MEDIA.delete(key)));
