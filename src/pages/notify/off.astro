@@ -14,7 +14,7 @@ if (!uid) Astro.response.status = 400;
 <Base current="timeline" title="stop emails">
   <main class="tl notify">
     <a class="back" href="/">&lt; timeline</a>
-    <h2>email updates</h2>
+    <h2>get updates</h2>
     {!uid ? <p>// that link isn't valid. sign in and use the menu by your name to turn emails off.</p>
       : done ? <p>// done: no more emails. you can turn them back on from the menu by your name.</p>
       : <form method="post"><p>// stop getting emails when new things go up?</p><button type="submit">[ stop emails ]</button></form>}

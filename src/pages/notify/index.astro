@@ -1,5 +1,6 @@
 ---
-// Email updates for signed-in people: turn on or off. (Signed out, it asks you to sign in first.)
+// "get updates": signed-in people tick a box to get an email when new things go up. The box saves as
+// soon as it changes (a plain form post, so it also works without JavaScript via the [save] button).
 import Base from '../../layouts/Base.astro';
 import { isSubscribed, setNotify } from '../../lib/notify';
 
@@ -8,25 +9,35 @@ if (!uid) return Astro.redirect('/auth/login?next=/notify');
 if (Astro.request.method === 'POST') {
   const fd = await Astro.request.formData();
   await setNotify(uid, fd.get('on') === '1');
-  return Astro.redirect('/notify', 303);
+  return Astro.redirect('/notify?saved=1', 303);
 }
 const on = await isSubscribed(uid);
+const saved = Astro.url.searchParams.has('saved');
 ---
 
-<Base current="timeline" title="email updates">
+<Base current="timeline" title="get updates">
   <main class="tl notify">
     <a class="back" href="/">&lt; timeline</a>
-    <h2>email updates</h2>
-    {on
-      ? <p>// on. when new photos or musings go up, an email goes to <b>{email}</b>.</p>
-      : <p>// off. turn on to get an email at <b>{email}</b> when new photos or musings go up. not often, and every email has a link to stop them.</p>}
-    <form method="post"><input type="hidden" name="on" value={on ? '0' : '1'} /><button type="submit">[ turn {on ? 'off' : 'on'} ]</button></form>
+    <h2>get updates</h2>
+    <form method="post">
+      <label><input type="checkbox" name="on" value="1" checked={on} /> email me at <b>{email}</b> when new photos or musings go up</label>
+      <noscript><button type="submit">[ save ]</button></noscript>
+      <span class="status">{saved ? (on ? '// on' : '// off') : ''}</span>
+    </form>
+    <p>// not often, and every email has a link to stop them.</p>
   </main>
 </Base>
 
+<script>
+  const form = document.querySelector('.notify form') as unknown as HTMLFormElement;
+  form.querySelector('input')!.addEventListener('change', () => form.requestSubmit());
+</script>
+
 <style>
-  .notify h2 { font: 500 15px/1.3 var(--mono); margin: 18px 0 10px; }
-  .notify p { color: var(--dim); max-width: 60ch; }
-  .notify p b { color: var(--fg); font-weight: 400; }
-  .notify form { margin-top: 16px; }
+  .notify h2 { font: 500 15px/1.3 var(--mono); margin: 18px 0 14px; }
+  .notify label { display: flex; gap: 10px; align-items: baseline; cursor: pointer; max-width: 60ch; }
+  .notify label b { font-weight: 400; }
+  .notify input[type=checkbox] { accent-color: var(--fg); transform: translateY(2px); }
+  .notify .status { display: block; color: var(--dim); margin-top: 8px; min-height: 1.5em; }
+  .notify p { color: var(--dim); max-width: 60ch; margin-top: 8px; }
 </style>

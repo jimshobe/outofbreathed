@@ -66,7 +66,9 @@ export async function sendNotifications(origin: string): Promise<{ recipients: n
   if (!p.digest) throw new NotifyError('nothing new since the last notification');
   const subs = await subscribers();
   if (!subs.length) throw new NotifyError('nobody has asked for emails yet');
-  if (!env.RESEND_API_KEY) throw new NotifyError('RESEND_API_KEY is not set (wrangler secret put RESEND_API_KEY)');
+  // Trimmed: a key pasted at wrangler's prompt can carry a stray space or line break.
+  const key = env.RESEND_API_KEY?.trim();
+  if (!key) throw new NotifyError('RESEND_API_KEY is not set (wrangler secret put RESEND_API_KEY)');
 
   const emails = await Promise.all(subs.map(async (s) => {
     const unsub = `${origin}/notify/off?t=${encodeURIComponent(await unsubscribeToken(s.id))}`;
@@ -78,11 +80,13 @@ export async function sendNotifications(origin: string): Promise<{ recipients: n
   for (let i = 0; i < emails.length; i += 100) {
     const res = await fetch('https://api.resend.com/emails/batch', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(emails.slice(i, i + 100)),
     });
     if (!res.ok) {
       const err = (await res.json().catch(() => ({}))) as { message?: string };
+      // The key's shape (never the key) helps tell a bad paste from a revoked key.
+      console.error('resend refused', res.status, err, { keyStart: key.slice(0, 3), keyLength: key.length, rawLength: env.RESEND_API_KEY.length });
       // Nothing is marked announced, so pressing [notify] again retries (earlier batches would repeat).
       throw new NotifyError(`Resend refused the emails (${res.status}${err.message ? `: ${err.message}` : ''})`);
     }

@@ -49,7 +49,7 @@ const waiting = isOwner ? await pendingCount() : 0;
                 {isOwner && <a href="/post" aria-current={current === 'post' ? 'page' : undefined}>post</a>}
                 {isOwner && <a href="/manage" aria-current={current === 'manage' ? 'page' : undefined}>manage</a>}
                 {waiting > 0 && <a href="/manage#settings">{waiting} comment{waiting > 1 ? 's' : ''} waiting ›</a>}
-                <a href="/notify">email updates</a>
+                <a href="/notify">get updates</a>
                 <a href={`/auth/logout?next=${encodeURIComponent(here)}`}>sign out</a>
               </div>
             </details>
