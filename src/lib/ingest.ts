@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { readJpegMeta, stripJpegMeta } from './exif';
 import { placeName, geocodePlace } from './geo';
+import { positionHint } from './moments';
 import { displayFor } from './zone-math';
 import { zoneAreas } from './zones';
 
@@ -157,7 +158,7 @@ export async function ingest(file: File | null, f: UploadFields): Promise<{ id: 
   } else {
     // No GPS: look up the typed place so the post still lands on the map.
     place_name = typedPlace ?? fallbackPlace;
-    const hit = place_name ? await geocodePlace(place_name) : null;
+    const hit = place_name ? await geocodePlace(place_name, await positionHint({ place: place_name, setId: f.set_id, takenAt: taken_at })) : null;
     if (hit) ({ lat, lng } = hit);
   }
   // Inside a privacy zone the map shows the zone's suburb centre instead (see zones.ts).

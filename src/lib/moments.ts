@@ -225,3 +225,15 @@ export async function spotLookupPoint(spotLat: number, spotLng: number): Promise
     .bind(spotLat, spotLng).first<{ lat: number | null; lng: number | null }>();
   return r?.lat != null && r.lng != null ? { lat: r.lat, lng: r.lng } : null;
 }
+
+/**
+ * Where a post without GPS probably is, to choose between places sharing its typed name: a located
+ * moment with the same place name, else one in the same set, else the located moment nearest in time.
+ */
+export async function positionHint(o: { place: string; setId?: string | null; takenAt?: string | null; excludeId?: string }): Promise<{ lat: number; lng: number } | null> {
+  return env.DB.prepare(
+    `SELECT lat, lng FROM moments WHERE lat IS NOT NULL AND id != ?
+     ORDER BY (place_name = ?) DESC, (set_id IS NOT NULL AND set_id = ?) DESC,
+              abs(julianday(taken_at) - julianday(coalesce(?, 'now'))) LIMIT 1`,
+  ).bind(o.excludeId ?? '', o.place, o.setId ?? null, o.takenAt ?? null).first<{ lat: number; lng: number }>();
+}

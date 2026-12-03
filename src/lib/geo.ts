@@ -124,14 +124,24 @@ function distanceM(lat1: number, lng1: number, lat2: number, lng2: number) {
   return Math.hypot((lat2 - lat1) * k, (lng2 - lng1) * k * Math.cos(((lat1 + lat2) / 2) * k)) * 6_371_000;
 }
 
-/** Position for a typed place name ("Springbrook, QLD"), for posts without GPS such as YouTube videos. */
-export async function geocodePlace(query: string): Promise<{ lat: number; lng: number } | null> {
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q=${encodeURIComponent(query)}`;
+/**
+ * Position for a typed place name ("Springbrook, QLD"), for posts without GPS such as YouTube videos.
+ * Names repeat around the world (Fingal Head is in NSW and near Dublin), so with `near` the candidate
+ * closest to it wins instead of Nominatim's first pick.
+ */
+export async function geocodePlace(query: string, near?: { lat: number; lng: number } | null): Promise<{ lat: number; lng: number } | null> {
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=${near ? 10 : 1}&accept-language=en&q=${encodeURIComponent(query)}`;
   try {
     const res = await fetch(url, { headers: NOMINATIM_HEADERS });
     if (!res.ok) return null;
-    const [hit] = (await res.json()) as { lat: string; lon: string }[];
-    return hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
+    const hits = ((await res.json()) as { lat: string; lon: string }[]).map((h) => ({ lat: Number(h.lat), lng: Number(h.lon) }));
+    if (!near) return hits[0] ?? null;
+    let best: { lat: number; lng: number } | null = null, bestD = Infinity;
+    for (const h of hits) {
+      const d = distanceM(near.lat, near.lng, h.lat, h.lng);
+      if (d < bestD) { best = h; bestD = d; }
+    }
+    return best;
   } catch {
     return null;
   }

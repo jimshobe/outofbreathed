@@ -4,6 +4,7 @@ import { parseCategories, type Category } from './categories';
 import { geocodePlace } from './geo';
 import { displayFor } from './zone-math';
 import { zoneAreas } from './zones';
+import { positionHint } from './moments';
 
 export interface MomentEdit {
   caption?: string | null;
@@ -15,7 +16,7 @@ export interface MomentEdit {
 }
 
 export async function updateMoment(id: string, e: MomentEdit): Promise<boolean> {
-  const row = await env.DB.prepare('SELECT lat, set_id FROM moments WHERE id = ?').bind(id).first<{ lat: number | null; set_id: string | null }>();
+  const row = await env.DB.prepare('SELECT lat, set_id, taken_at FROM moments WHERE id = ?').bind(id).first<{ lat: number | null; set_id: string | null; taken_at: string }>();
   if (!row) return false;
 
   const sets: string[] = [];
@@ -29,7 +30,7 @@ export async function updateMoment(id: string, e: MomentEdit): Promise<boolean> 
     // A post without GPS (YouTube, stripped photo) gets its map position from the typed place.
     // Posts with GPS keep their real position; the typed name only relabels them.
     if (row.lat == null && place) {
-      const hit = await geocodePlace(place);
+      const hit = await geocodePlace(place, await positionHint({ place, setId: e.set_id ?? row.set_id, takenAt: e.taken_at ?? row.taken_at, excludeId: id }));
       if (hit) {
         const g = displayFor(hit.lat, hit.lng, await zoneAreas());
         set('lat', hit.lat); set('lng', hit.lng); set('display_lat', g.display_lat); set('display_lng', g.display_lng); set('zone_id', g.zone_id);
