@@ -1,7 +1,7 @@
 ---
 // Owner-only (middleware): everything after posting. Photos (a filterable grid with a per-photo editor and
 // bulk changes), sets (each opens /manage/sets/<id>), musings (each opens /manage/musings/<id>), and
-// settings (comments, privacy zones, place links). Tabs are client-side, kept in the URL hash.
+// settings (email notifications, comments, privacy zones, place links). Tabs are client-side, kept in the URL hash.
 import Base from '../../layouts/Base.astro';
 import EditorSheet from '../../components/EditorSheet.astro';
 import { libraryPage, managedSets, LIBRARY_PAGE, type LibraryFilter } from '../../lib/manage';
@@ -13,14 +13,16 @@ import { CATEGORIES } from '../../lib/categories';
 import { listPlaceNames, listPlaceLinks } from '../../lib/place-links';
 import { isVenue, splitVenue } from '../../lib/maps-link';
 import { allMusings } from '../../lib/musings';
+import { pending as pendingNotify, subscribers, lastSend } from '../../lib/notify';
 
 const q = Astro.url.searchParams;
 const filter = (['noplace', 'noset'].includes(q.get('f') ?? '') ? q.get('f') : 'all') as LibraryFilter;
 const tag = CATEGORIES.includes(q.get('tag') as never) ? q.get('tag')! : '';
 const older = q.get('older') ?? undefined;
 const ids = q.get('ids')?.split(',').filter(Boolean).slice(0, 200);
-const [photos, sets, pending, recent, zones, placeNames, placeLinks, musings] = await Promise.all([
+const [photos, sets, pending, recent, zones, placeNames, placeLinks, musings, toNotify, subs, last] = await Promise.all([
   libraryPage({ filter, tag, before: older, ids }), managedSets(), pendingComments(), recentComments(), listZones(), listPlaceNames(), listPlaceLinks(), allMusings(),
+  pendingNotify(), subscribers(), lastSend(),
 ]);
 const musingTitle = new Map(musings.map((u) => [u.id, u.title]));
 const setTitle = new Map(sets.map((s) => [s.id, s.title]));
@@ -152,6 +154,26 @@ const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`)
     </section>
 
     <section data-panel="settings" class="settings" hidden>
+      <div class="block notify">
+        <div class="cmd"><span>&gt; <b>notify</b></span><span>{subs.length} subscriber{subs.length === 1 ? '' : 's'}</span></div>
+        <p class="note">last notified: {last
+          ? <><time datetime={last.sent_at}>{last.sent_at.slice(0, 16).replace('T', ' ')} utc</time> · {last.recipients ? `emailed ${last.recipients}` : 'skipped (no email)'}</>
+          : 'never'}</p>
+        {subs.length > 0 && <p class="note">// {subs.map((s) => `${s.first_name.toLowerCase()} <${s.email}>`).join(', ')}</p>}
+        {toNotify.digest
+          ? <>
+              <p class="note">// not yet notified:</p>
+              <ul class="nlist">{toNotify.digest.lines.map((l) => <li><a href={l.path}>{l.text.toLowerCase()}</a> <span>{l.detail}</span></li>)}</ul>
+              <div class="cact">
+                <button type="button" class="nsend" disabled={!subs.length}>[notify {subs.length} subscriber{subs.length === 1 ? '' : 's'}]</button>
+                <button type="button" class="nskip">[mark notified without emailing]</button>
+                <span class="status"></span>
+              </div>
+            </>
+          : <p class="note">// nothing new since the last notification.</p>}
+        <p class="note">// people sign in and pick "email updates" in the menu by their name to subscribe.</p>
+      </div>
+
       <div class="block pending">
         <div class="cmd"><span>&gt; <b>comments waiting</b></span></div>
         <p class="note">{pending.length ? "// approving someone's comment also lets their future comments appear straight away." : '// nothing waiting.'}</p>
@@ -353,6 +375,16 @@ const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`)
     if (res.ok) location.reload(); else st.textContent = (await body(res)).error ?? 'error';
   }));
 
+  // ---- settings: notify subscribers of everything not yet announced ----
+  all(document, '.notify time').forEach((t) => { t.textContent = new Date(t.getAttribute('datetime')!).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }).toLowerCase(); });
+  all(document, '.nsend, .nskip').forEach((b) => b.addEventListener('click', async () => {
+    const send = b.classList.contains('nsend'), st = pick(document, '.notify .status');
+    if (!confirm(send ? 'Email everything listed to all subscribers?' : "Mark everything listed as notified, without emailing anyone?")) return;
+    st.textContent = send ? 'sending…' : '…';
+    const res = await fetch('/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: send ? 'send' : 'skip' }) });
+    if (res.ok) location.reload(); else st.textContent = (await body(res)).error ?? 'error';
+  }));
+
   // ---- settings: comments ----
   all(document, '.crow').forEach((row) => {
     all(row, '[data-status]').forEach((b) => b.addEventListener('click', async () => {
@@ -491,6 +523,12 @@ const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`)
   .zoneadd input { width: 100%; }
   .zoneadd button { color: var(--fg); }
   .zoneadd .status { grid-column: 1 / -1; }
+  .nlist { list-style: none; padding: 0; margin: 6px 0 12px; }
+  .nlist li { padding: 2px 0; }
+  .nlist a { color: var(--fg); }
+  .nlist span { color: var(--dim); }
+  .nsend { color: var(--fg); }
+  .nsend:disabled { color: var(--dim); cursor: default; }
   .placerow { display: grid; gap: 6px; padding: 14px 0; border-bottom: 1px solid #111; }
   .pname { color: var(--fg); }
   .plink { display: grid; grid-template-columns: minmax(0, 220px) 1fr; gap: 12px; align-items: center; color: var(--dim); }

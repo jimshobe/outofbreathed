@@ -42,8 +42,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // Browsers always send Origin on cross-site writes; refuse writes that come from another site so a
   // signed-in visitor's cookie can't be used by some other page.
+  // (The email unsubscribe link is exempt: mail providers POST it from their servers, and its signed
+  // token, not a cookie, is what authorises it.)
   const origin = request.headers.get('Origin');
-  if (!['GET', 'HEAD'].includes(request.method) && origin && origin !== url.origin) {
+  if (!['GET', 'HEAD'].includes(request.method) && origin && origin !== url.origin && url.pathname !== '/notify/off') {
     return new Response('Cross-site request refused.', { status: 403 });
   }
 

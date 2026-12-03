@@ -1,0 +1,32 @@
+---
+// Email updates for signed-in people: turn on or off. (Signed out, it asks you to sign in first.)
+import Base from '../../layouts/Base.astro';
+import { isSubscribed, setNotify } from '../../lib/notify';
+
+const { uid, email } = Astro.locals.viewer;
+if (!uid) return Astro.redirect('/auth/login?next=/notify');
+if (Astro.request.method === 'POST') {
+  const fd = await Astro.request.formData();
+  await setNotify(uid, fd.get('on') === '1');
+  return Astro.redirect('/notify', 303);
+}
+const on = await isSubscribed(uid);
+---
+
+<Base current="timeline" title="email updates">
+  <main class="tl notify">
+    <a class="back" href="/">&lt; timeline</a>
+    <h2>email updates</h2>
+    {on
+      ? <p>// on. when new photos or musings go up, an email goes to <b>{email}</b>.</p>
+      : <p>// off. turn on to get an email at <b>{email}</b> when new photos or musings go up. not often, and every email has a link to stop them.</p>}
+    <form method="post"><input type="hidden" name="on" value={on ? '0' : '1'} /><button type="submit">[ turn {on ? 'off' : 'on'} ]</button></form>
+  </main>
+</Base>
+
+<style>
+  .notify h2 { font: 500 15px/1.3 var(--mono); margin: 18px 0 10px; }
+  .notify p { color: var(--dim); max-width: 60ch; }
+  .notify p b { color: var(--fg); font-weight: 400; }
+  .notify form { margin-top: 16px; }
+</style>

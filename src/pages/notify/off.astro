@@ -1,0 +1,27 @@
+---
+// Unsubscribe from an email's link, no sign-in needed (?t= is a signed token). GET only asks, because
+// mail scanners open links; POST unsubscribes (also what one-click List-Unsubscribe sends).
+import Base from '../../layouts/Base.astro';
+import { readUnsubscribeToken, setNotify } from '../../lib/notify';
+
+const t = Astro.url.searchParams.get('t');
+const uid = await readUnsubscribeToken(t);
+let done = false;
+if (uid && Astro.request.method === 'POST') { await setNotify(uid, false); done = true; }
+if (!uid) Astro.response.status = 400;
+---
+
+<Base current="timeline" title="stop emails">
+  <main class="tl notify">
+    <a class="back" href="/">&lt; timeline</a>
+    <h2>email updates</h2>
+    {!uid ? <p>// that link isn't valid. sign in and use the menu by your name to turn emails off.</p>
+      : done ? <p>// done: no more emails. you can turn them back on from the menu by your name.</p>
+      : <form method="post"><p>// stop getting emails when new things go up?</p><button type="submit">[ stop emails ]</button></form>}
+  </main>
+</Base>
+
+<style>
+  .notify h2 { font: 500 15px/1.3 var(--mono); margin: 18px 0 10px; }
+  .notify p { color: var(--dim); max-width: 60ch; margin-bottom: 16px; }
+</style>
