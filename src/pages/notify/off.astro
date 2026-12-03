@@ -12,7 +12,7 @@ if (!uid) Astro.response.status = 400;
 ---
 
 <Base current="timeline" title="stop emails">
-  <main class="tl notify">
+  <main class="notify">
     <a class="back" href="/">&lt; timeline</a>
     <h2>get updates</h2>
     {!uid ? <p>// that link isn't valid. sign in and use the menu by your name to turn emails off.</p>
@@ -22,6 +22,12 @@ if (!uid) Astro.response.status = 400;
 </Base>
 
 <style>
-  .notify h2 { font: 500 15px/1.3 var(--mono); margin: 18px 0 10px; }
-  .notify p { color: var(--dim); max-width: 60ch; margin-bottom: 16px; }
+  .notify { max-width: 640px; margin: 0 auto; padding: var(--top) 20px 90px; }
+  .back { color: var(--dim); text-decoration: none; }
+  .back:hover { color: var(--fg); }
+  h2 { font: 500 15px/1.4 var(--mono); margin: 24px 0 18px; }
+  h2::before { content: '> '; color: var(--dim); }
+  @media (max-width: 700px) { .notify { padding: var(--top) 16px 80px; } }
+  p { color: var(--dim); margin-bottom: 16px; }
+  button { color: var(--fg); }
 </style>
