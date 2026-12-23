@@ -197,12 +197,16 @@ const SPOT = 'abs(round(display_lat, 3) - ?) < 1e-9 AND abs(round(display_lng, 3
 
 export async function listPlaces(): Promise<Place[]> {
   const { results } = await env.DB.prepare(
-    `SELECT round(display_lat, 3) AS spot_lat, round(display_lng, 3) AS spot_lng,
-            round(avg(display_lat), 5) AS lat, round(avg(display_lng), 5) AS lng, count(*) AS n, max(taken_at) AS latest, max(zoned) AS zoned,
-            (SELECT place_name FROM moments_public p
-              WHERE round(p.display_lat, 3) = round(m.display_lat, 3) AND round(p.display_lng, 3) = round(m.display_lng, 3) AND p.place_name IS NOT NULL
-              GROUP BY place_name ORDER BY count(*) DESC LIMIT 1) AS name
-       FROM moments_public m WHERE display_lat IS NOT NULL GROUP BY spot_lat, spot_lng`,
+    // One pass over the view: a correlated subquery per row here read n² rows (42k per map load at
+    // 270 moments) and used up D1's free 5M daily reads.
+    `WITH pts AS (SELECT round(display_lat, 3) AS a, round(display_lng, 3) AS b, display_lat, display_lng, taken_at, zoned, place_name
+                    FROM moments_public WHERE display_lat IS NOT NULL),
+          named AS (SELECT a, b, place_name, row_number() OVER (PARTITION BY a, b ORDER BY count(*) DESC, place_name) AS r
+                      FROM pts WHERE place_name IS NOT NULL GROUP BY a, b, place_name)
+     SELECT p.a AS spot_lat, p.b AS spot_lng, round(avg(p.display_lat), 5) AS lat, round(avg(p.display_lng), 5) AS lng,
+            count(*) AS n, max(p.taken_at) AS latest, max(p.zoned) AS zoned, n2.place_name AS name
+       FROM pts p LEFT JOIN named n2 ON n2.a = p.a AND n2.b = p.b AND n2.r = 1
+      GROUP BY p.a, p.b`,
   ).all<Place>();
   return results;
 }
