@@ -6,6 +6,7 @@ import MusingCard from '../components/MusingCard.astro';
 import LightboxData from '../components/LightboxData.astro';
 import { timelinePage, yearIndex, MUSINGS } from '../lib/moments';
 import { commentCounts } from '../lib/comments';
+import { cached } from '../lib/cache';
 import { CATEGORIES, type Category } from '../lib/categories';
 
 // ?c=moto filters by category (?c=musings shows only musings); ?year=2026 keeps to one year; ?before=<month start> pages back in time.
@@ -17,7 +18,10 @@ const before = b && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(b) ? b : undefi
 const y = params.get('year');
 const year = y && /^\d{4}$/.test(y) ? y : undefined;
 
-const [{ entries, older }, years] = await Promise.all([timelinePage({ before, category, year }), yearIndex(category)]);
+const [{ entries, older }, years] = await Promise.all([
+  cached(Astro.locals, `timeline:${before ?? ''}:${category ?? ''}:${year ?? ''}`, () => timelinePage({ before, category, year })),
+  cached(Astro.locals, `years:${category ?? ''}`, () => yearIndex(category)),
+]);
 const singles = entries.flatMap((e) => (e.type === 'moment' ? [e.moment] : []));
 const counts = await commentCounts(singles.map((m) => m.id), entries.flatMap((e) => (e.type === 'set' ? [e.set.id] : [])),
   entries.flatMap((e) => (e.type === 'musing' ? [e.musing.id] : [])));

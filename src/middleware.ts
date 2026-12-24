@@ -1,6 +1,7 @@
 import { defineMiddleware } from 'astro:middleware';
 import { env } from 'cloudflare:workers';
 import { readSession, isOwnerEmail, SESSION_COOKIE, type Session } from './lib/auth';
+import { bumpDataVersion } from './lib/cache';
 
 // Viewing is public. Posting, editing and moderation are for the owner (an OWNER_EMAILS Google account).
 const OWNER_ONLY = /^\/(post|manage|api)(\/|$)/;
@@ -50,6 +51,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   let response = await next();
+  // Any owner write (even a failed one, which may have changed something) may change what viewers see:
+  // retire the cached viewer data (src/lib/cache.ts).
+  if (url.pathname.startsWith('/api/') && !['GET', 'HEAD'].includes(request.method)) await bumpDataVersion();
   try {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   } catch {

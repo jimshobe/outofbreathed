@@ -1,11 +1,12 @@
 import type { APIRoute } from 'astro';
 import { placeMoments, lbItem, fmtDay } from '../../lib/moments';
+import { cached } from '../../lib/cache';
 
 // Viewer endpoint: the moments at one map spot (?lat=&lng= is the spot key from listPlaces).
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ url, locals }) => {
   const lat = Number(url.searchParams.get('lat')), lng = Number(url.searchParams.get('lng'));
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return Response.json({ error: 'lat and lng required' }, { status: 400 });
-  const { moments, sets } = await placeMoments(lat, lng);
+  const { moments, sets } = await cached(locals, `spot:${lat},${lng}`, () => placeMoments(lat, lng));
   const setTitle = new Map(sets.map((s) => [s.id, s.title]));
   return Response.json({
     moments: moments.map((m) => ({

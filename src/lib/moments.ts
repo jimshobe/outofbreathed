@@ -192,8 +192,9 @@ export async function momentsByIds(ids: string[]): Promise<MomentView[]> {
 export interface Place { spot_lat: number; spot_lng: number; lat: number; lng: number; n: number; name: string | null; latest: string; zoned: number }
 
 // The spot key is computed by SQLite's round() everywhere (here and in MOMENT_COLUMNS), so it always
-// matches; compare with a hair of tolerance rather than exact floats.
-const SPOT = 'abs(round(display_lat, 3) - ?) < 1e-9 AND abs(round(display_lng, 3) - ?) < 1e-9';
+// matches; compare with a hair of tolerance rather than exact floats. Written this way so SQLite uses
+// the moments_spot index (migration 0019) instead of reading every moment.
+const SPOT = 'display_lat IS NOT NULL AND round(display_lat, 3) BETWEEN ?1 - 1e-9 AND ?1 + 1e-9 AND round(display_lng, 3) BETWEEN ?2 - 1e-9 AND ?2 + 1e-9';
 
 export async function listPlaces(): Promise<Place[]> {
   const { results } = await env.DB.prepare(

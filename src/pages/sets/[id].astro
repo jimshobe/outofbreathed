@@ -10,17 +10,23 @@ import { fmtStats } from '../../lib/route';
 import Comments from '../../components/Comments.astro';
 import { commentCounts } from '../../lib/comments';
 import { musingForSet } from '../../lib/musings';
+import { cached } from '../../lib/cache';
 
-const set = await getSet(Astro.params.id!);
-if (!set) return new Response('Not found', { status: 404 });
-const moments = await listMoments({ setId: set.id });
+const id = Astro.params.id!;
+const data = await cached(Astro.locals, `set:${id}`, async () => {
+  const set = await getSet(id);
+  if (!set) return null;
+  const [moments, route, musing] = await Promise.all([listMoments({ setId: set.id }), getSetRoute(set.id), musingForSet(set.id)]);
+  return { set, moments, route, musing };
+});
+if (!data) return new Response('Not found', { status: 404 });
+const { set, moments, route, musing } = data;
 const photos = moments.filter((m) => m.media_key);
 // Photos and YouTube videos together, in the set's order: the grid and the lightbox both use this.
 const viewable = moments.filter((m) => m.media_key || m.youtube_id);
 // Each place once, from its first photo (for its map spot and links).
 const places = [...new Map(moments.filter((m) => m.place_name).map((m) => [m.place_name!, m] as const)).values()];
 const count = (await commentCounts([], [set.id])).get(`s:${set.id}`) ?? 0;
-const [route, musing] = await Promise.all([getSetRoute(set.id), musingForSet(set.id)]);
 const stats = set.route_km != null ? fmtStats({ km: set.route_km, secs: set.route_secs ?? null, climb_m: set.route_climb_m ?? null }) : '';
 // The route map shows the ride plus photos at their (public) map positions.
 const mapJson = route?.length
