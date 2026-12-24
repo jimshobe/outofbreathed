@@ -161,7 +161,7 @@ export async function timelinePage(opts: { before?: string; category?: string; y
       : Promise.resolve([] as SetInfo[]),
     env.DB.prepare(`SELECT 1 FROM moments ${where('')} LIMIT 1`).bind(boundary, ...args()).first(),
   ]);
-  const entries = assemblePage(withCategories(page), withCategories(members), sets, boundary, floor);
+  const entries = assemblePage(withCategories(page), withCategories(members), sets, before, yearEnd);
   return { entries: withMusings(entries, await musings(more ? boundary : '')), older: more ? boundary : null };
 }
 

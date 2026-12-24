@@ -5,7 +5,7 @@ const m = (id: string, taken_at: string, set_id: string | null = null, place_nam
 const perth = { id: 's1', title: 'Perth', caption: 'Long weekend', cover_id: null };
 
 describe('buildEntries', () => {
-  it('collapses a set into one entry at its first date, among singles in newest-first order', () => {
+  it('collapses a set into one entry at its last date, among singles in newest-first order', () => {
     const entries = buildEntries([
       m('a', '2026-10-05T10:00:00+10:00'),
       m('p3', '2026-10-02T09:00:00+08:00', 's1', 'West Perth'),
@@ -14,8 +14,8 @@ describe('buildEntries', () => {
       m('p2', '2026-10-01T14:22:47+08:00', 's1'),
       m('c', '2026-09-20T08:00:00+10:00'),
     ], [perth]);
-    expect(entries.map((e) => (e.type === 'set' ? `set:${e.set.title}` : e.moment.id))).toEqual(['a', 'b', 'set:Perth', 'c']);
-    const set = entries[2];
+    expect(entries.map((e) => (e.type === 'set' ? `set:${e.set.title}` : e.moment.id))).toEqual(['a', 'set:Perth', 'b', 'c']);
+    const set = entries[1];
     if (set.type !== 'set') throw new Error('expected a set');
     expect(set.moments.map((x) => x.id)).toEqual(['p1', 'p2', 'p3']);
     expect(set.cover.id).toBe('p1');
@@ -52,24 +52,24 @@ describe('assemblePage', () => {
   const oct = [m('a', '2026-10-05T10:00:00'), set[2], m('b', '2026-10-01T09:00:00')];
   const sep = [set[1], m('c', '2026-09-29T10:00:00'), set[0]];
 
-  it('leaves a set out of the newer page when it starts on an older one', () => {
-    expect(ids(assemblePage(oct, set, [s], '2026-10-01T00:00:00'))).toEqual(['a', 'b']);
+  it('shows the whole set on the page holding its last moment, including members from older pages', () => {
+    expect(ids(assemblePage(oct, set, [s], '9999'))).toEqual(['a', 'set:s1:3', 'b']);
   });
 
-  it('shows the whole set on the page holding its first moment, including members from newer pages', () => {
-    expect(ids(assemblePage(sep, set, [s], '2026-09-01T00:00:00'))).toEqual(['c', 'set:s1:3']);
+  it('leaves a set out of the older page when it ends on a newer one', () => {
+    expect(ids(assemblePage(sep, set, [s], '2026-10-01T00:00:00'))).toEqual(['c']);
   });
 
-  it('in a year view, shows a set reaching in from the year before, whole', () => {
+  it('in a year view, shows a set reaching into the next year, whole, on the year\'s first page', () => {
     const nye = [m('n1', '2025-12-30T10:00:00', 's1'), m('n2', '2026-01-02T10:00:00', 's1')];
-    expect(ids(assemblePage([nye[1], m('d', '2026-01-01T09:00:00')], nye, [s], '2026-01-01T00:00:00', '2026-01-01T00:00:00')))
-      .toEqual(['d', 'set:s1:2']);
+    expect(ids(assemblePage([m('d', '2025-12-31T09:00:00'), nye[0]], nye, [s], '2026-01-01T00:00:00', '2026-01-01T00:00:00')))
+      .toEqual(['set:s1:2', 'd']);
   });
 
   it('never shows a moment twice across pages', () => {
-    const shown = [...ids(assemblePage(oct, set, [s], '2026-10-01T00:00:00')), ...ids(assemblePage(sep, set, [s], '2026-09-01T00:00:00'))];
+    const shown = [...ids(assemblePage(oct, set, [s], '9999')), ...ids(assemblePage(sep, set, [s], '2026-10-01T00:00:00'))];
     expect(new Set(shown).size).toBe(shown.length);
-    expect(shown).toEqual(['a', 'b', 'c', 'set:s1:3']);
+    expect(shown).toEqual(['a', 'set:s1:3', 'b', 'c']);
   });
 });
 
@@ -85,7 +85,7 @@ describe('set order', () => {
     const [set] = buildEntries(ms, [perth]);
     if (set.type !== 'set') throw new Error('expected a set');
     expect(set.moments.map((x) => x.id)).toEqual(['b', 'a', 'd', 'c']);
-    expect([set.start, set.end, set.date]).toEqual(['2026-09-28T10:00:00', '2026-10-01T10:00:00', '2026-09-28T10:00:00']);
+    expect([set.start, set.end, set.date]).toEqual(['2026-09-28T10:00:00', '2026-10-01T10:00:00', '2026-10-01T10:00:00']);
   });
 });
 

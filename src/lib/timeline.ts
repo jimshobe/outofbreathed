@@ -1,5 +1,5 @@
 // Pure timeline logic (no Worker imports, so it's unit-testable): turns moments and sets into the
-// entries the timeline shows. A set appears once, at its first moment's date, instead of its moments.
+// entries the timeline shows. A set appears once, at its last moment's date, instead of its moments.
 
 export interface TimelineMoment {
   id: string;
@@ -72,7 +72,7 @@ export function buildEntries<M extends TimelineMoment>(moments: M[], sets: SetIn
     const times = list.map((m) => m.taken_at).sort();
     const places = [...new Set(list.map((m) => m.place_name).filter((p): p is string => !!p))];
     entries.push({
-      type: 'set', date: times[0], set, moments: list,
+      type: 'set', date: times[times.length - 1], set, moments: list,
       cover: list.find((m) => m.id === set.cover_id) ?? list[0],
       start: times[0], end: times[times.length - 1], places,
     });
@@ -84,28 +84,28 @@ export function buildEntries<M extends TimelineMoment>(moments: M[], sets: SetIn
 export const monthStart = (iso: string) => `${iso.slice(0, 7)}-01T00:00:00`;
 
 /**
- * One page of the timeline. `page` holds every (filtered) moment from `boundary` (a month start) up to
- * the cursor, so pages always break between months. `members` holds every moment of any set touched by
- * the page, wherever they fall. A set is shown whole on the page that holds its first moment; on newer
- * pages its moments are left out, because the set appears further down, on an older page. With a
- * `floor` (a year's start), moments before it don't count, so a set reaching into the year from the one
- * before is shown on the year's last page.
+ * One page of the timeline. `page` holds every (filtered) moment from a month start up to `before`
+ * (the page's cursor), so pages always break between months. `members` holds every moment of any set
+ * touched by the page, wherever they fall. A set is shown whole on the page that holds its last
+ * moment; on older pages its moments are left out, because the set appeared further up, on a newer
+ * page. With a `ceiling` (the end of a viewed year), moments after it don't count, so a set reaching
+ * into the next year is shown on the year's first page.
  */
-export function assemblePage<M extends TimelineMoment>(page: M[], members: M[], sets: SetInfo[], boundary: string, floor = ''): PhotoEntry<M>[] {
-  const firstOf = new Map<string, string>();
+export function assemblePage<M extends TimelineMoment>(page: M[], members: M[], sets: SetInfo[], before: string, ceiling = '9999'): PhotoEntry<M>[] {
+  const lastOf = new Map<string, string>();
   for (const m of [...page, ...members]) {
-    if (!m.set_id || m.taken_at < floor) continue;
-    const f = firstOf.get(m.set_id);
-    if (!f || m.taken_at < f) firstOf.set(m.set_id, m.taken_at);
+    if (!m.set_id || m.taken_at >= ceiling) continue;
+    const l = lastOf.get(m.set_id);
+    if (!l || m.taken_at > l) lastOf.set(m.set_id, m.taken_at);
   }
-  const shown = sets.filter((s) => (firstOf.get(s.id) ?? '') >= boundary);
+  const shown = sets.filter((s) => (lastOf.get(s.id) ?? '9999') < before);
   const shownIds = new Set(shown.map((s) => s.id));
   const seen = new Set<string>();
   const moments: M[] = [];
   for (const m of [...page, ...members]) {
     if (seen.has(m.id)) continue;
     const inSet = !!m.set_id && sets.some((s) => s.id === m.set_id);
-    if (inSet && !shownIds.has(m.set_id!)) continue; // deferred to the page with the set's first moment
+    if (inSet && !shownIds.has(m.set_id!)) continue; // already shown on the page with the set's last moment
     if (!inSet && !page.includes(m)) continue; // members only matter for sets shown here
     seen.add(m.id);
     moments.push(m);
